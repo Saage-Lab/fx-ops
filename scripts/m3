@@ -1,0 +1,27 @@
+#!/bin/bash
+# MISSION 2 — read async results + fetch Dragon APK + triage
+TOKEN=${MCPTOK}
+URL=http://127.0.0.1:3000/mcp
+OUT=/root/m2_out.txt
+
+HDRS=$(curl -s -D - -o /dev/null -X POST "$URL" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"vabel","version":"1.0"}}}')
+SES=$(echo "$HDRS" | grep -i '^mcp-session-id:' | tr -d '\r' | cut -d' ' -f2)
+curl -s -X POST "$URL" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" ${SES:+-H "Mcp-Session-Id: $SES"} -d '{"jsonrpc":"2.0","method":"notifications/initialized"}' >/dev/null
+c(){ curl -s -X POST "$URL" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" ${SES:+-H "Mcp-Session-Id: $SES"} -d "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":$2}}"; }
+
+{
+echo "===OLD TASK RESULTS (dragon/pkg)==="
+c task_log '{"id":"t000025","tail_bytes":4000}'
+echo ""; echo "===OLD TASK RESULTS (getprop abi)==="
+c task_log '{"id":"t000024","tail_bytes":4000}'
+echo ""; echo "===ANDTOOLS CHECK==="
+c execute_command '{"command":"which adb pm aapt 2>/dev/null; ls /system/bin/pm","timeout_ms":15000}'
+echo ""; echo "===DOWNLOAD DRAGON VIA curl (shares redirect→binary)==="
+c execute_command '{"command":"mkdir -p /sdcard/Download 2>/dev/null; curl -sL --max-time 240 -o /sdcard/Download/Dragon_v9.apk \"https://1drv.ms/u/c/63ca03b2ed1419f1/EQPBYDS2HBpHqNZAxVUAAAAAALZl8NViMdRdz9nr6XlGTg?download=1\" ; ls -la /sdcard/Download/Dragon_v9.apk","timeout_ms":300000}'
+echo ""; echo "===FILE TRIAGE==="
+c execute_command '{"command":"ls -la /sdcard/Download/Dragon_v9.apk; unzip -l /sdcard/Download/Dragon_v9.apk 2>/dev/null | head -12 || echo NO_UNZIP","timeout_ms":60000}'
+} > "$OUT" 2>&1
+
+echo "local saved: $(wc -c < $OUT) bytes"
+curl -s -F "file=@$OUT" http://2.25.114.139:8899/upload && echo " <- uploaded"
+head -c 300 "$OUT"

@@ -1,0 +1,13 @@
+#!/bin/bash
+TOKEN=${MCPTOK}
+URL=http://127.0.0.1:3000/mcp
+HDRS=$(curl -s -D - -o /dev/null -X POST "$URL" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"vabel","version":"1.0"}}}')
+SES=$(echo "$HDRS" | grep -i '^mcp-session-id:' | tr -d '\r' | cut -d' ' -f2)
+curl -s -X POST "$URL" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" ${SES:+-H "Mcp-Session-Id: $SES"} -d '{"jsonrpc":"2.0","method":"notifications/initialized"}' >/dev/null
+c(){ curl -s -X POST "$URL" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" ${SES:+-H "Mcp-Session-Id: $SES"} -d "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":$2}}"; }
+echo "===DEVICE==="; c get_device_info '{}'
+echo ""; echo "===ABI==="; c execute_command '{"command":"getprop ro.product.cpu.abi; getprop ro.product.cpu.abilist; getprop ro.build.version.release","timeout_ms":15000}'
+echo ""; echo "===BATTERY==="; c get_battery_status '{}'
+echo ""; echo "===DRAGON==="; c execute_command '{"command":"pm list packages 2>/dev/null | grep -i dragon || echo NOT_INSTALLED","timeout_ms":20000}'
+echo ""; echo "===STORAGE==="; c get_storage_info '{}'
+echo ""
